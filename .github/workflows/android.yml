@@ -30,6 +30,9 @@ jobs:
     env:
       PLANNER_KEYSTORE_B64: ${{ secrets.PLANNER_KEYSTORE_B64 }}
       PLANNER_KEYSTORE_PASSWORD: ${{ secrets.PLANNER_KEYSTORE_PASSWORD }}
+    defaults:
+      run:
+        shell: bash # -eo pipefail, so a failure inside "| tee" still fails the step
     steps:
       - uses: actions/checkout@v5
 
@@ -44,22 +47,28 @@ jobs:
           java-version: 21
           cache: gradle
 
-      # GitHub's Ubuntu machines come with the Android SDK and up-to-date command-line tools
-      # (licenses already accepted). Only add the Android version the app is built against.
+      # Each step below keeps its output in $RUNNER_TEMP/logs; if one fails, the last step attaches
+      # the end of that output to the run as an error note (readable without signing in).
+      - name: Prepare logs
+        run: mkdir -p "$RUNNER_TEMP/logs"
+
+      # GitHub's Ubuntu machines come with the Android SDK and current command-line tools. Accept the
+      # SDK licenses there (as any cloud Android build does); Gradle then downloads what it needs.
       - name: Android SDK
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --version
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37" "platform-tools"
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          { yes | "$SDKM" --licenses || true; } > "$RUNNER_TEMP/logs/android-sdk.log" 2>&1
+          platforms=$("$SDKM" --list 2>>"$RUNNER_TEMP/logs/android-sdk.log" | grep -oE 'platforms;android-[0-9.]+' | sort -uV | tail -4 | tr '\n' ' ' || true)
+          echo "::notice title=Android platforms available::${platforms:-none listed}"
 
       - name: Install
-        run: npm ci
+        run: npm ci 2>&1 | tee "$RUNNER_TEMP/logs/install.log"
 
       - name: Unit tests
-        run: npx vitest run
+        run: npx vitest run 2>&1 | tee "$RUNNER_TEMP/logs/unit-tests.log"
 
       - name: Build the web app and copy it into the Android project
-        run: npm run android:sync
+        run: npm run android:sync 2>&1 | tee "$RUNNER_TEMP/logs/web-build.log"
 
       - name: Signing key
         id: key
@@ -76,7 +85,7 @@ jobs:
 
       - name: Build the APK
         working-directory: android
-        run: ./gradlew --no-daemon assembleRelease
+        run: ./gradlew --no-daemon assembleRelease 2>&1 | tee "$RUNNER_TEMP/logs/gradle.log"
 
       - name: Name the APK
         if: steps.key.outputs.signed == 'true'
@@ -95,3 +104,12 @@ jobs:
             Installs over the previous build and keeps your data.
 
             Latest build, always: https://github.com/iidsample/planner/releases/latest/download/Planner.apk
+
+      - name: Show what went wrong
+        if: failure()
+        run: |
+          log=$(ls -t "$RUNNER_TEMP"/logs/*.log 2>/dev/null | head -1)
+          [ -n "$log" ] || exit 0
+          msg=$(tail -30 "$log" | sed -e 's/%/%25/g' -e 's/\r//g' | awk '{printf "%s%%0A", $0}')
+          echo "::error title=$(basename "$log" .log) failed::$msg"
+
