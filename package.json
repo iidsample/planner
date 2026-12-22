@@ -1,0 +1,51 @@
+{
+  "name": "planner",
+  "version": "1.0.0",
+  "description": "Personal day planner: tasks + Google Calendar, synced through Koofr. Mac, Android and web.",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test && npm run build",
+    "icons": "node scripts/make-icons.mjs",
+    "mac": "bash scripts/build-mac.sh",
+    "android:sync": "vite build && cap sync android",
+    "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug",
+    "android:open": "cap open android",
+    "screenshots": "vite build && electron scripts/screenshot.cjs screenshots",
+    "mac:install": "bash scripts/install-mac.sh",
+    "dev:shell": "vite build && electron .",
+    "mac:selftest": "PLANNER_SELFTEST=/tmp/planner-selftest PLANNER_STORAGE=/tmp/planner-selftest/storage.json release/mac/Planner.app/Contents/MacOS/Planner"
+  },
+  "author": "",
+  "type": "commonjs",
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.2.0",
+    "date-fns": "^4.4.0",
+    "ical.js": "^2.2.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.8.1",
+    "sharp": "^0.35.6",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "electron-winstaller": false
+  },
+  "productName": "Planner",
+  "license": "MIT",
+  "private": true
+}
