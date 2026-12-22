@@ -7,14 +7,19 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// The GitHub build (.github/workflows/android.yml) numbers every build, so each APK installs as an
+// update, and signs it with the key from the repository secrets. Local debug builds need neither.
+def buildNumber = Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER") ?: "1")
+def keystorePath = System.getenv("PLANNER_KEYSTORE")
+
 android {
     namespace = "com.personal.planner"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "com.personal.planner"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode buildNumber
+        versionName "1.0.${buildNumber}"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,10 +27,23 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        planner {
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storeType "pkcs12"
+                storePassword System.getenv("PLANNER_KEYSTORE_PASSWORD")
+                keyAlias "planner"
+                keyPassword System.getenv("PLANNER_KEYSTORE_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
-            minifyEnabled true
+            // No code shrinking: it can break Capacitor's plugin lookups in ways only a phone would show.
+            minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (keystorePath) signingConfig signingConfigs.planner
         }
     }
 }

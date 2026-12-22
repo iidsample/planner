@@ -6,3 +6,6 @@ build/icon.iconset/
 *.log
 .DS_Store
 android/local.properties
+
+# Android signing key for the GitHub build: never commit (keep a backup somewhere safe)
+.signing/

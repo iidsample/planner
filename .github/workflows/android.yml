@@ -1,0 +1,93 @@
+# Builds the Android app on GitHub's servers and publishes it as a release, so nothing needs
+# installing on a computer. Free: standard runners cost nothing on public repositories.
+#
+# Install on a phone: https://github.com/iidsample/planner/releases/latest/download/Planner.apk
+#
+# Signing: Android only installs an update signed with the same key as the installed app, so the
+# APK is signed with a fixed key kept in two repository secrets (Settings → Secrets and variables →
+# Actions): PLANNER_KEYSTORE_B64 (the .p12 file, base64) and PLANNER_KEYSTORE_PASSWORD.
+# Without them the app is still built (to check the build works) but not published.
+
+name: Android app
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**', 'macos/**', 'electron/**', 'LICENSE']
+  workflow_dispatch:
+
+permissions:
+  contents: write # publish the APK as a release
+
+concurrency:
+  group: android-app
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest # standard runner (free); not a paid "larger runner"
+    timeout-minutes: 30
+    env:
+      PLANNER_KEYSTORE_B64: ${{ secrets.PLANNER_KEYSTORE_B64 }}
+      PLANNER_KEYSTORE_PASSWORD: ${{ secrets.PLANNER_KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-37
+
+      - name: Install
+        run: npm ci
+
+      - name: Unit tests
+        run: npx vitest run
+
+      - name: Build the web app and copy it into the Android project
+        run: npm run android:sync
+
+      - name: Signing key
+        id: key
+        run: |
+          if [ -n "$PLANNER_KEYSTORE_B64" ] && [ -n "$PLANNER_KEYSTORE_PASSWORD" ]; then
+            printf '%s' "$PLANNER_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/planner.p12"
+            keytool -list -storetype pkcs12 -keystore "$RUNNER_TEMP/planner.p12" -storepass "$PLANNER_KEYSTORE_PASSWORD" > /dev/null
+            echo "PLANNER_KEYSTORE=$RUNNER_TEMP/planner.p12" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Built but not published::Add the PLANNER_KEYSTORE_B64 and PLANNER_KEYSTORE_PASSWORD repository secrets, then run this workflow again to publish the app."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build the APK
+        working-directory: android
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Name the APK
+        if: steps.key.outputs.signed == 'true'
+        run: cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/Planner.apk"
+
+      - name: Publish
+        if: steps.key.outputs.signed == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-${{ github.run_number }}
+          name: Planner for Android · build ${{ github.run_number }}
+          make_latest: true
+          files: ${{ runner.temp }}/Planner.apk
+          body: |
+            On your Android phone (8.0 or newer), tap **Planner.apk** below to download and install it.
+            Installs over the previous build and keeps your data.
+
+            Latest build, always: https://github.com/iidsample/planner/releases/latest/download/Planner.apk

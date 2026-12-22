@@ -72,7 +72,17 @@ The secret address gives read-only access to that calendar. Keep it private. You
 
 ## Android app
 
-The Android project is in `android/` (Capacitor). Building it needs Java 21 and the Android SDK. Install both and build in one step:
+**Install:** on your Android phone (8.0 or newer), open
+[github.com/iidsample/planner/releases/latest/download/Planner.apk](https://github.com/iidsample/planner/releases/latest/download/Planner.apk),
+then allow "install unknown apps" when asked. New builds install over the old one and keep your data.
+
+GitHub builds the app on its own servers on every push to `main` (`.github/workflows/android.yml`,
+free for public repositories), signs it with the key in the repository secrets `PLANNER_KEYSTORE_B64`
+and `PLANNER_KEYSTORE_PASSWORD`, and publishes it as a release. Android only installs updates signed
+with the same key, so keep a backup of that key.
+
+To build on your own computer instead (needs Java 21 and the Android SDK; such builds can't update the
+GitHub-built app because they're signed with a different key):
 
 ```sh
 ./scripts/setup-android.sh      # asks you to accept the Android SDK licenses
