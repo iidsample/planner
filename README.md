@@ -1,5 +1,6 @@
 # Planner
-
+I had been frustrated for a while about my inability to merge multiple calendars and tasks and get a full view of my day. So on one train ride and with aid of caltrain WIFI and Claude this was built. 
+I have not written a single line of code here but it seems to work for me. 
 A personal day planner in the spirit of Structured and Morgen. Tasks get a date, a time and a duration and sit next to your Google Calendar events. Everything syncs between your Mac, your Android phone and a browser through your own Koofr storage.
 
 ![Planner](docs/planner.png)
